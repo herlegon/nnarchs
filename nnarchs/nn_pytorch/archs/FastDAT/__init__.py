@@ -1,3 +1,5 @@
+from __future__ import annotations
+from typing import TYPE_CHECKING
 import math
 from pprint import pprint
 from typing import Literal
@@ -10,9 +12,16 @@ from nnarchs.architecture import (
 )
 from nnarchs.logger import is_debugging
 from nnarchs.model import PyTorchModel
-from nnarchs.nn_pytorch.archs import contains_all_keys
+from nnarchs.nn_types import Hdtype, ShapeStrategy
+from ...archs import contains_all_keys
+from ...archs.torch_to_onnx import to_onnx
 from ...torch_types import StateDict
 from ..helpers import get_nsequences
+
+
+# if TYPE_CHECKING:
+#     from nnarchs.model import PyTorchModel
+
 
 # copy from module to avoid importing module right now
 SampleMods = Literal[
@@ -122,6 +131,21 @@ def parse(model: PyTorchModel) -> None:
 
 
 
+def _load_state(model: PyTorchModel) -> None:
+    from torch import nn
+    from .module.split_channel_attention import SplitChannelAttention
+    from .module.fdat import FastChannelAttention
+
+    module: nn.Module = model.module
+    module.load_state_dict(model.state_dict, strict=True)
+    module = model.module
+    for m in list(module.modules()):
+        for name, child in m.named_children():
+            if isinstance(child, FastChannelAttention):
+                setattr(m, name, SplitChannelAttention(child))
+
+
+
 MODEL_ARCHITECTURES: tuple[NnPytorchArchitecture] = (
     NnPytorchArchitecture(
         name="FastDAT",
@@ -134,6 +158,7 @@ MODEL_ARCHITECTURES: tuple[NnPytorchArchitecture] = (
         ),
         module=Module(file="fdat", class_name="FDAT"),
         parse=parse,
+        load_state=_load_state,
         dtypes=('fp32', 'fp16', 'bf16'),
         size_constraint=SizeConstraint(min=(8, 8)),
         to_onnx = OnnxConv(

@@ -322,6 +322,10 @@ class NnLib:
             if dtype not in torch_arch.to_tensorrt.dtypes:
                 raise ValueError(red(f"[E]: Conversion to tensorRT: dtype \'{dtype}\' is not supported"))
 
+        if model.fwk_type == NnFrameworkType.PYTORCH:
+            if shape_strategy.type not in torch_arch.to_tensorrt.shape_strategy_types:
+                raise ValueError(f"{shape_strategy.type} is not a supported strategy type ({', '.join(torch_arch.to_tensorrt.shape_strategy_types)})")
+
         # Do not use the specified shape strategy if the model is onnx+static
         # verify that the strategy is supported by the model arch
         # TODO: bypass when in dev

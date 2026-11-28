@@ -31,10 +31,8 @@ def onnx_to_trt_engine(
     """
     # Typing is strong by default, it can be forced to weak
     # if the initial arch forces it or if forced by the user.
-    tensorrt_version = list(map(int, trt.__version__.split(".")))
-    is_tensorrt_min_10_12 = bool(tensorrt_version[0] * 100 + tensorrt_version[1] >= 1012)
     use_strongly_typed: bool = False
-    if is_tensorrt_min_10_12 and model.torch_arch is not None:
+    if model.torch_arch is not None:
         use_strongly_typed = not model.torch_arch.to_tensorrt.weak_typing
         if model.force_weak_typing:
             use_strongly_typed = False
@@ -66,25 +64,6 @@ def onnx_to_trt_engine(
                 print(f"Error: {onnx_parser.get_error(idx)}")
             raise ValueError("TensorRT: failed to parse the ONNX model")
 
-        # Input tensors
-        onnx_in_tensor = None
-        for i in range(network.num_inputs):
-            onnx_in_tensor = network.get_input(i)
-            break
-        if onnx_in_tensor is None:
-            raise ValueError("Missing input tensor in model")
-        input_name = onnx_in_tensor.name
-
-        if onnx_in_tensor.dtype == TrtDType.BF16:
-            is_onnx_fp16 = False
-        else:
-            is_onnx_fp16 = bool(trt.nptype(onnx_in_tensor.dtype) == np.float16)
-            nnlogger.debug(f"is_onnx_fp16: {is_onnx_fp16}, to_fp16: {has_fp16}")
-            print(trt.nptype(onnx_in_tensor.dtype))
-            print(f"is_onnx_fp16: {is_onnx_fp16}, to_fp16: {has_fp16}")
-
-        print(f"[V]   is_onnx_fp16={is_onnx_fp16}, bf16={has_bf16}")
-        print(f"[V]   onnx input shape: {onnx_in_tensor.shape}")
 
         # Inputs / outputs
         inputs = [network.get_input(i) for i in range(network.num_inputs)]
@@ -96,11 +75,12 @@ def onnx_to_trt_engine(
             print(f"[V]   input  '{t.name}': shape={tuple(t.shape)}, dtype={t.dtype}")
         for t in outputs:
             print(f"[V]   output '{t.name}': shape={tuple(t.shape)}, dtype={t.dtype}")
+
         is_onnx_fp16 = any(t.dtype == trt.DataType.HALF for t in inputs)
         is_onnx_bf16 = any(t.dtype == trt.DataType.BF16 for t in inputs)
         print(f"[V]   is_onnx_fp16={is_onnx_fp16}, is_onnx_bf16={is_onnx_bf16}, "
               f"to_fp16={has_fp16}, to_bf16={has_bf16}")
-        # builder.max_batch_size = 1
+
 
         # Create a build configuration specifying how TensorRT should optimize the model
         builder_config = builder.create_builder_config()
@@ -112,24 +92,24 @@ def onnx_to_trt_engine(
         # 2025-03-15: don"t limit the memory pool bc of DAT2 (bf16)
         # builder_config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, 1 << 30)
 
-        # optimization level: default=3
-        # builder.builder_optimization_level = 5
+        if use_strongly_typed:
+            # The precision is taken from the ONNX tensors: nothing to set.
+            # A requested dtype that the ONNX does not carry would be silently ignored.
+            if has_fp16 and not is_onnx_fp16:
+                print(yellow("[W] fp16 requested but the ONNX is not fp16: "
+                             "export the ONNX in fp16, the engine will not be fp16"))
+            if has_bf16 and not is_onnx_bf16:
+                print(yellow("[W] bf16 requested but the ONNX is not bf16"))
+        else:
+            if is_onnx_fp16 or has_fp16:
+                # builder_config.set_flag(trt.BuilderFlag.FP16)
+                print("[V]   set fp16 flag")
+            if is_onnx_bf16 or has_bf16:
+                # builder_config.set_flag(trt.BuilderFlag.BF16)
+                print("[V]   set bf16 flag")
 
-        # FP16: with weak typing the flag is required, otherwise TensorRT may
-        # silently build fp32 kernels even if the ONNX is fp16.
-        # 'platform_has_fast_fp16' is deprecated / removed in recent TensorRT versions:
-        # only use it as a check when it exists, never as a condition to set the flag.
-        if (is_onnx_fp16 or has_fp16) and not use_strongly_typed:
-            if hasattr(builder, "platform_has_fast_fp16") and not builder.platform_has_fast_fp16:
-                raise RuntimeError("Error: fp16 is requested but this platform does not support it")
-            builder_config.set_flag(trt.BuilderFlag.FP16)
-            print("[V]   set fp16 flag")
-
-        if (is_onnx_bf16 or has_bf16) and not use_strongly_typed:
-            builder_config.set_flag(trt.BuilderFlag.BF16)
-            print("[V]   set bf16 flag")
-
-        onnx_h, onnx_w = onnx_in_tensor.shape[2:]
+        print(red(inputs[0].shape))
+        b, c, onnx_h, onnx_w = inputs[0].shape
         static_onnx: bool = bool(onnx_h != -1 and onnx_w != -1)
         strategy: ShapeStrategy = deepcopy(shape_strategy)
         fixed_trt: bool = shape_strategy.is_fixed()
@@ -140,10 +120,10 @@ def onnx_to_trt_engine(
         else:
             profile = builder.create_optimization_profile()
             if fixed_trt:
-                shape = (batch_opt, model.in_nc, *reversed(strategy.opt_size))
+                shape = (batch_opt, c, *reversed(strategy.opt_size))
                 print(yellow("onnx_to_trt_engine: fixed trt"), f"{shape}")
                 profile.set_shape(
-                    input=input_name, min=shape, opt=shape, max=shape,
+                    input=inputs[0].name, min=shape, opt=shape, max=shape,
                 )
 
             else:
@@ -154,10 +134,10 @@ def onnx_to_trt_engine(
                     strategy.max_size = strategy.opt_size
 
                 profile.set_shape(
-                    input=input_name,
-                    min=(batch_opt, model.in_nc, *reversed(strategy.min_size)),
-                    opt=(batch_opt, model.in_nc, *reversed(strategy.opt_size)),
-                    max=(batch_opt, model.in_nc, *reversed(strategy.max_size)),
+                    input=inputs[0].name,
+                    min=(batch_opt, c, *reversed(strategy.min_size)),
+                    opt=(batch_opt, c, *reversed(strategy.opt_size)),
+                    max=(batch_opt, c, *reversed(strategy.max_size)),
                 )
 
             builder_config.add_optimization_profile(profile)

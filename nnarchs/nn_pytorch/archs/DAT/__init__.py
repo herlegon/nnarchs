@@ -17,7 +17,7 @@ from ..helpers import get_max_indice
 
 
 def parse(model: PyTorchModel) -> None:
-    in_nc: int
+    in_nc: int = 3
     state_dict: StateDict = model.state_dict
     scale: int = 1
 
@@ -93,7 +93,7 @@ def parse(model: PyTorchModel) -> None:
         )
         split_size = [int(x) for x in split_sizes]
 
-    arch_name: str = model.arch.name
+    alt_arch_name: str = model.arch.name
     if len(depth) == 1:
         arch_subtype = "_light"
     else:
@@ -103,14 +103,14 @@ def parse(model: PyTorchModel) -> None:
             arch_subtype = "_medium"
         elif expansion_factor == 2:
             arch_subtype = "2"
-    arch_name = f"{model.arch.name}{arch_subtype}"
+    alt_arch_name = f"{model.arch.name}{arch_subtype}"
 
     if is_debugging():
         from .module.dat_arch import DAT
         model.update(ModuleClass=DAT)
 
     model.update(
-        alt_arch_name=arch_name,
+        alt_arch_name=alt_arch_name,
         scale=scale,
         in_nc=in_nc,
         out_nc=in_nc,
@@ -130,22 +130,6 @@ def parse(model: PyTorchModel) -> None:
     )
 
 
-
-def load_state(model: PyTorchModel) -> None:
-    from .module.fp32_last_group import FP32LayerNorm, keep_last_group_in_fp32
-    from torch import nn
-
-    module: nn.Module = model.module
-
-    # FP16: the last group's closing convolution writes far beyond 65504 in
-    # trained models; it, the group's residual sum and the final norm run in FP32
-    module.layers[-1].conv = keep_last_group_in_fp32(module.layers[-1].conv)
-    module.norm = FP32LayerNorm(module.norm)
-
-    module.load_state_dict(model.state_dict, strict=True)
-
-
-
 MODEL_ARCHITECTURES: tuple[NnPytorchArchitecture] = (
     NnPytorchArchitecture(
         name="DAT",
@@ -155,16 +139,15 @@ MODEL_ARCHITECTURES: tuple[NnPytorchArchitecture] = (
         ),
         module=Module(file="dat_arch", class_name="DAT"),
         parse=parse,
-        load_state=load_state,
-        dtypes=('fp32', 'bf16', 'fp16'),
+        dtypes=('fp32', 'bf16'),
         size_constraint=SizeConstraint(min=(16, 16)),
         to_onnx = OnnxConv(
-            dtypes=set(['fp32', 'bf16', 'fp16']),
+            dtypes=set(['fp32', 'bf16']),
             shape_strategy_types=set(['dynamic']),
         ),
         to_tensorrt=TensorRTConv(
-            dtypes=set(['fp32', 'bf16', 'fp16']),
-            weak_typing=True,
+            dtypes=set(['fp32', 'bf16']),
+            weak_typing=False,
             shape_strategy_types=set(['fixed']),
         ),
     ),
