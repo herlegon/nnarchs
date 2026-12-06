@@ -1,4 +1,5 @@
 from copy import deepcopy
+import warnings
 from hytils import red, yellow
 import numpy as np
 from pprint import pprint
@@ -36,12 +37,13 @@ def onnx_to_trt_engine(
         use_strongly_typed = not model.torch_arch.to_tensorrt.weak_typing
         if model.force_weak_typing:
             use_strongly_typed = False
-    print(red(f"use_strongly_typed: {use_strongly_typed}"))
+    if not use_strongly_typed:
+        warnings.warn(f"use_strongly_typed: {use_strongly_typed}")
 
     has_fp16: bool = bool('fp16' in dtypes)
     has_bf16: bool = bool('bf16' in dtypes)
 
-    print(f"[V] Start converting to TRT, request fp16={has_fp16}, bf16={has_bf16}")
+    nnlogger.info(f"[V] Start converting to TRT, request fp16={has_fp16}, bf16={has_bf16}")
     network_flags = 0
     if use_strongly_typed:
         network_flags += 1 << int(trt.NetworkDefinitionCreationFlag.STRONGLY_TYPED)
@@ -61,7 +63,7 @@ def onnx_to_trt_engine(
             success = onnx_parser.parse(serialized_onnx_model)
         if not success:
             for idx in range(onnx_parser.num_errors):
-                print(f"Error: {onnx_parser.get_error(idx)}")
+                nnlogger.error(f"Error: {onnx_parser.get_error(idx)}")
             raise ValueError("TensorRT: failed to parse the ONNX model")
 
 
@@ -72,13 +74,13 @@ def onnx_to_trt_engine(
             raise ValueError("Missing input tensor in model")
 
         for t in inputs:
-            print(f"[V]   input  '{t.name}': shape={tuple(t.shape)}, dtype={t.dtype}")
+            nnlogger.info(f"[V]   input  '{t.name}': shape={tuple(t.shape)}, dtype={t.dtype}")
         for t in outputs:
-            print(f"[V]   output '{t.name}': shape={tuple(t.shape)}, dtype={t.dtype}")
+            nnlogger.info(f"[V]   output '{t.name}': shape={tuple(t.shape)}, dtype={t.dtype}")
 
         is_onnx_fp16 = any(t.dtype == trt.DataType.HALF for t in inputs)
         is_onnx_bf16 = any(t.dtype == trt.DataType.BF16 for t in inputs)
-        print(f"[V]   is_onnx_fp16={is_onnx_fp16}, is_onnx_bf16={is_onnx_bf16}, "
+        nnlogger.info(f"[V]   is_onnx_fp16={is_onnx_fp16}, is_onnx_bf16={is_onnx_bf16}, "
               f"to_fp16={has_fp16}, to_bf16={has_bf16}")
 
 
@@ -108,7 +110,6 @@ def onnx_to_trt_engine(
                 # builder_config.set_flag(trt.BuilderFlag.BF16)
                 print("[V]   set bf16 flag")
 
-        print(red(inputs[0].shape))
         b, c, onnx_h, onnx_w = inputs[0].shape
         static_onnx: bool = bool(onnx_h != -1 and onnx_w != -1)
         strategy: ShapeStrategy = deepcopy(shape_strategy)

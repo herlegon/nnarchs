@@ -1,5 +1,6 @@
 from functools import partial
 from hytils import (
+    red,
     yellow,
 )
 import onnx
@@ -26,36 +27,6 @@ def is_model_bgd_removal(model: onnx.ModelProto, item: Literal['node', 'output']
     return True if parsed == keys else False
 
 
-def is_model_rife(model: onnx.ModelProto) -> bool:
-    # Detect ONNX rife models
-    # highly experimental because not enough unique keys/nodes
-    graph = model.graph
-    if len(graph.input) != 1:
-        # raise ValueError("ONNX model: input length shall be equal to 1")
-        return False
-
-    shape = graph.input[0].type.tensor_type.shape
-    input_shape = [dim.dim_value for dim in shape.dim]
-
-    shape = graph.output[0].type.tensor_type.shape
-    output_shape = [dim.dim_value for dim in shape.dim]
-
-    try:
-        if (graph.node[1].input[0] == graph.input[0].name
-            and graph.node[1].op_type == 'Split'
-            and input_shape[1] == 11
-
-            and graph.node[-1].output[0] == graph.output[0].name
-            and output_shape[1] == 3
-            and graph.node[-1].op_type == 'Add'
-        ):
-            nnlogger.debug(yellow("rife"))
-            return True
-    except:
-        pass
-    return False
-
-
 def is_model_generic(model: onnx.ModelProto) -> bool:
     graph = model.graph
     if len(graph.input) != 1 or len(graph.output) != 1:
@@ -67,11 +38,11 @@ def is_model_generic(model: onnx.ModelProto) -> bool:
 
 def is_model_temporal(model: onnx.ModelProto) -> bool:
     graph = model.graph
-    if len(graph.input) < 2:
+    if len(graph.input) > 1:
         nnlogger.debug("[D] Temporal model")
-        return False
+        return True
 
-    return True
+    return False
 
 
 def create_session(model: OnnxModel) -> OnnxSession:
@@ -82,12 +53,7 @@ def create_session(model: OnnxModel) -> OnnxSession:
 
 MODEL_ARCHITECTURES: tuple[NnOnnxArchitecture] = (
     NnOnnxArchitecture(
-        name='Rife',
-        category='Frame interpolation',
-        detection_fct=is_model_rife,
-    ),
-    NnOnnxArchitecture(
-        name='unknown',
+        name='generic',
         detection_fct=is_model_generic,
         # Allow conversion to tensorrt
         to_tensorrt=TensorRTConv(
@@ -97,7 +63,7 @@ MODEL_ARCHITECTURES: tuple[NnOnnxArchitecture] = (
         ),
     ),
     NnOnnxArchitecture(
-        name='unknown',
+        name='temporal',
         detection_fct=is_model_temporal,
         parse=parse_temporal_onnx_model,
         # Allow conversion to tensorrt

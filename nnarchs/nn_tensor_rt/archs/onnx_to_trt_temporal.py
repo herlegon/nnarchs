@@ -1,4 +1,5 @@
 from copy import deepcopy
+import warnings
 from hytils import red, yellow
 import numpy as np
 from pprint import pprint
@@ -39,12 +40,13 @@ def temporal_onnx_to_trt_engine(
         use_strongly_typed = not model.torch_arch.to_tensorrt.weak_typing
         if model.force_weak_typing:
             use_strongly_typed = False
-    print(red(f"use_strongly_typed: {use_strongly_typed}"))
+    if not use_strongly_typed:
+        warnings.warn(yellow(f"use_strongly_typed: {use_strongly_typed}"))
 
     has_fp16: bool = bool('fp16' in dtypes)
     has_bf16: bool = bool('bf16' in dtypes)
 
-    print(f"[V] Start converting to TRT, request fp16={has_fp16}, bf16={has_bf16}")
+    nnlogger.debug(f"[V] Start converting to TRT, request fp16={has_fp16}, bf16={has_bf16}")
     network_flags = 0
     if use_strongly_typed:
         network_flags += 1 << int(trt.NetworkDefinitionCreationFlag.STRONGLY_TYPED)

@@ -1,11 +1,7 @@
 from __future__ import annotations
-import logging
 
 from hytils.p_print import lightcyan
 from hytils import (
-    absolute_path,
-    get_extension,
-    path_basename,
     yellow,
     red,
 )
@@ -193,7 +189,7 @@ class NnLib:
         static: bool = bool(
             shape_strategy is not None and shape_strategy.type == 'static'
         )
-        nnlogger.debug(yellow(f"[I] Convert to onnx model: ")
+        nnlogger.info(yellow(f"[I] Convert to onnx model: ")
              + f"device={device}, dtype={dtype}, opset={opset}, static={static}"
              + f", shape={'x'.join([str(x) for x in shape_strategy.opt_size]) if static else ''}"
         )

@@ -146,7 +146,7 @@ def _to_onnx(
             print(f"[E] Converted Onnx model is not valid: {type(e)}")
             return None
 
-    print(f"[V] ONNX model proto generated")
+    print(f"[V] temporalfix: ONNX model proto generated")
 
     return model_proto
 

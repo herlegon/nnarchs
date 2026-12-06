@@ -8,7 +8,6 @@ from nnarchs.architecture import (
     InferType,
     Module,
     NnPytorchArchitecture,
-    OnnxConv,
     SizeConstraint,
 )
 from nnarchs.nn_types import Hdtype
@@ -119,7 +118,7 @@ def to_onnx_inpaint(
         print(f"[E] Converted Onnx model is not valid: {type(e)}")
         return None
 
-    print(f"[V] ONNX model proto generated")
+    print(f"[V] MAT: ONNX model proto generated")
 
     return model_proto
 
