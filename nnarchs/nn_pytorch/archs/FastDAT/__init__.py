@@ -138,7 +138,6 @@ def _load_state(model: PyTorchModel) -> None:
 
     module: nn.Module = model.module
     module.load_state_dict(model.state_dict, strict=True)
-    module = model.module
     for m in list(module.modules()):
         for name, child in m.named_children():
             if isinstance(child, FastChannelAttention):

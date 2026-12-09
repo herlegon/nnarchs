@@ -18,7 +18,7 @@ import torch.nn.functional as F
 def parse(model: PyTorchModel) -> None:
     in_nc: int
     state_dict: StateDict = model.state_dict
-    scale: int = 2
+    scale: int = 1
     in_nc = out_nc = 3
 
     dim = int(state_dict["stem.weight"].shape[0])
@@ -31,7 +31,7 @@ def parse(model: PyTorchModel) -> None:
     dec_blocks = (
         get_nsequences(state_dict, "dec2"),
         get_nsequences(state_dict, "dec1")
-    ),
+    )
     dec3_blocks = get_nsequences(state_dict, "dec3")
     c4 = int(state_dict["down3.weight"].shape[0])
     temp_hidden = int(state_dict["temp_head.pair_c1.weight"].shape[0])
@@ -39,18 +39,13 @@ def parse(model: PyTorchModel) -> None:
     cond_hidden = int(state_dict["cond_l1.weight"].shape[0])
     fr_dim = int(state_dict["fr_in.weight"].shape[0])
 
-
     version: int
     if "up0_proj.weight" in state_dict:
         version = 3
-    elif "fr_dw.weight" in state_dict:
-        version = 2
     else:
-        raise ValueError
-
+        version = 2
 
     model.update(
-        alt_arch_name=f"{model.arch.name} (v{version})",
         scale=scale,
         in_nc=in_nc,
         out_nc=out_nc,
@@ -207,34 +202,58 @@ def _load_state(model: PyTorchModel) -> None:
     if "all_film.weight" not in state_dict:
         state_dict = _fold_raw_state_dict(state_dict)
 
-    module.load_state_dict(state_dict, strict=True)
-    module = model.module
+    module.load_state_dict(state_dict, strict=False)
 
 
 
 MODEL_ARCHITECTURES: tuple[NnPytorchArchitecture] = (
     NnPytorchArchitecture(
-        name="CelPurify",
+        name="CelPurify (v2)",
         detection_keys=(
             "stem.weight",
             "down3.weight",
             "temp_head.pair_c1.weight",
             "cond_l2.weight",
             "cond_l1.weight",
-            "fr_in.weight"
+            "fr_in.weight",
+            "fr_dw.weight",
         ),
-        module=Module(file="cel_purify", class_name="CelPurify"),
+        module=Module(file="cel_purify_v2", class_name="CelPurifyV2"),
         parse=parse,
         load_state=_load_state,
         dtypes=('fp32', 'fp16'),
         size_constraint=SizeConstraint(min=(16, 16)),
-        # to_onnx = OnnxConv(
-        #     dtypes=set(['fp32', 'fp16']),
-        #     shape_strategy_types=set(['dynamic', 'static']),
-        # ),
-        # to_tensorrt=TensorRTConv(
-        #     dtypes=set(['fp32', 'fp16']),
-        # ),
+        to_onnx = OnnxConv(
+            dtypes=set(['fp32', 'fp16']),
+            shape_strategy_types=set(['static']),
+        ),
+        to_tensorrt=TensorRTConv(
+            dtypes=set(['fp32', 'fp16']),
+        ),
+    ),
+    NnPytorchArchitecture(
+        name="CelPurify (v3)",
+        detection_keys=(
+            "stem.weight",
+            "down3.weight",
+            "temp_head.pair_c1.weight",
+            "cond_l2.weight",
+            "cond_l1.weight",
+            "fr_in.weight",
+            "up0_proj.weight",
+        ),
+        module=Module(file="cel_purify_v3", class_name="CelPurifyV3"),
+        parse=parse,
+        load_state=_load_state,
+        dtypes=('fp32', 'fp16'),
+        size_constraint=SizeConstraint(min=(16, 16)),
+        to_onnx = OnnxConv(
+            dtypes=set(['fp32', 'fp16']),
+            shape_strategy_types=set(['static']),
+        ),
+        to_tensorrt=TensorRTConv(
+            dtypes=set(['fp32', 'fp16']),
+        ),
     ),
 )
 
