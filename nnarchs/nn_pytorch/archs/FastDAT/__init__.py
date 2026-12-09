@@ -138,7 +138,6 @@ def _load_state(model: PyTorchModel) -> None:
 
     module: nn.Module = model.module
     module.load_state_dict(model.state_dict, strict=True)
-    module = model.module
     for m in list(module.modules()):
         for name, child in m.named_children():
             if isinstance(child, FastChannelAttention):
@@ -170,96 +169,4 @@ MODEL_ARCHITECTURES: tuple[NnPytorchArchitecture] = (
         ),
     ),
 )
-
-
-
-# def fdat_tiny(
-#     num_in_ch: int = 3,
-#     num_out_ch: int = 3,
-#     scale: int = 4,
-#     embed_dim: int = 96,
-#     num_groups: int = 2,
-#     depth_per_group: int = 2,
-#     num_heads: int = 3,
-#     window_size: int = 8,
-#     ffn_expansion_ratio: float = 1.5,
-#     aim_reduction_ratio: int = 8,
-#     group_block_pattern: list[str] | None = None,
-#     drop_path_rate: float = 0.05,
-#     upsampler_type: SampleMods3 = "pixelshuffle",
-#     img_range: float = 1.0,
-# ) -> FDAT:
-
-
-# def fdat_light(
-#     num_in_ch: int = 3,
-#     num_out_ch: int = 3,
-#     scale: int = 4,
-#     embed_dim: int = 108,
-#     num_groups: int = 3,
-#     depth_per_group: int = 2,
-#     num_heads: int = 4,
-#     window_size: int = 8,
-#     ffn_expansion_ratio: float = 2.0,
-#     aim_reduction_ratio: int = 8,
-#     group_block_pattern: list[str] | None = None,
-#     drop_path_rate: float = 0.08,
-#     upsampler_type: SampleMods3 = "pixelshuffle",
-#     img_range: float = 1.0,
-# ) -> FDAT:
-
-
-# def fdat_medium(
-#     num_in_ch: int = 3,
-#     num_out_ch: int = 3,
-#     scale: int = 4,
-#     embed_dim: int = 120,
-#     num_groups: int = 4,
-#     depth_per_group: int = 3,
-#     num_heads: int = 4,
-#     window_size: int = 8,
-#     ffn_expansion_ratio: float = 2.0,
-#     aim_reduction_ratio: int = 8,
-#     group_block_pattern: list[str] | None = None,
-#     drop_path_rate: float = 0.1,
-#     upsampler_type: SampleMods3 = "transpose+conv",
-#     img_range: float = 1.0,
-# ) -> FDAT:
-
-
-# def fdat_large(
-#     num_in_ch: int = 3,
-#     num_out_ch: int = 3,
-#     scale: int = 4,
-#     embed_dim: int = 180,
-#     num_groups: int = 4,
-#     depth_per_group: int = 4,
-#     num_heads: int = 6,
-#     window_size: int = 8,
-#     ffn_expansion_ratio: float = 2.0,
-#     aim_reduction_ratio: int = 8,
-#     group_block_pattern: list[str] | None = None,
-#     drop_path_rate: float = 0.1,
-#     upsampler_type: SampleMods3 = "transpose+conv",
-#     img_range: float = 1.0,
-# ) -> FDAT:
-
-
-
-# def fdat_xl(
-#     num_in_ch: int = 3,
-#     num_out_ch: int = 3,
-#     scale: int = 4,
-#     embed_dim: int = 180,
-#     num_groups: int = 6,
-#     depth_per_group: int = 6,
-#     num_heads: int = 6,
-#     window_size: int = 8,
-#     ffn_expansion_ratio: float = 2.0,
-#     aim_reduction_ratio: int = 8,
-#     group_block_pattern: list[str] | None = None,
-#     drop_path_rate: float = 0.1,
-#     upsampler_type: SampleMods3 = "transpose+conv",
-#     img_range: float = 1.0,
-# ) -> FDAT:
 
