@@ -37,9 +37,12 @@ class SplitChannelAttention(nn.Module):
         else:
             q = functional.normalize(q.transpose(-2, -1).float(), dim=-1)
             k = functional.normalize(k.transpose(-2, -1).float(), dim=-1)
-        shape = (batch, self.nh, d, SPLITS, tokens // SPLITS)
-        q = q.to(x.dtype).reshape(shape).transpose(2, 3)
-        k = k.to(x.dtype).reshape(shape).transpose(2, 3)
+        # Zero tokens up to a multiple of SPLITS: they add nothing to q @ k^T. Padded
+        # even when pad is 0, so that tracing does not freeze the example's size.
+        pad = (SPLITS - tokens % SPLITS) % SPLITS
+        shape = (batch, self.nh, d, SPLITS, (tokens + pad) // SPLITS)
+        q = functional.pad(q.to(x.dtype), (0, pad)).reshape(shape).transpose(2, 3)
+        k = functional.pad(k.to(x.dtype), (0, pad)).reshape(shape).transpose(2, 3)
         dots = (q @ k.transpose(-2, -1)).float().sum(2)
         attn = functional.softmax(dots * self.temp.float(), dim=-1).to(x.dtype)
         return self.proj(
@@ -47,4 +50,3 @@ class SplitChannelAttention(nn.Module):
             .permute(0, 3, 1, 2)
             .reshape(batch, tokens, channels)
         )
-
